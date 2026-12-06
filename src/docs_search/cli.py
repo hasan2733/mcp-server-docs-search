@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -23,6 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--root", default=".")
     q.add_argument("--exclude", action="append", default=None)
     q.add_argument("-k", "--top-k", type=int, default=5)
+    q.add_argument("--format", choices=["text", "json"], default="text", help="Output format (default: text)")
     return p
 
 
@@ -35,6 +37,22 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.command == "search":
         hits = index.search(args.query, args.top_k)
+        if args.format == "json":
+            print(json.dumps(
+                [
+                    {
+                        "path": sec.path,
+                        "heading": sec.heading,
+                        "start_line": sec.start_line,
+                        "end_line": sec.end_line,
+                        "score": round(score, 2),
+                        "snippet": snippet(sec, args.query, 160),
+                    }
+                    for score, sec in hits
+                ],
+                indent=2,
+            ))
+            return 0 if hits else 1
         if not hits:
             print("No matching sections.")
             return 1

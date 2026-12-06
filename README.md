@@ -58,6 +58,12 @@ $ mcp-server-docs-search search "how do I rotate api keys" --root examples/docs 
    Every API key gets 600 requests per minute. When you go over, the API returns HTTP 429 with a `Retry-After` header.
 ```
 
+For scripts and editor integrations, `--format json` returns the same results as a JSON array of objects with `path`, `heading`, `start_line`, `end_line`, `score`, and `snippet` (prints `[]` when nothing matches):
+
+```bash
+mcp-server-docs-search search "how do I rotate api keys" --root ./docs --format json
+```
+
 `read_doc` over stdio, fetching just one section:
 
 ```text

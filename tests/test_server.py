@@ -63,6 +63,26 @@ def test_cli_search(capsys):
     assert main(["search", "x", "--root", "/no/such/dir"]) == 2
 
 
+def test_cli_search_json(capsys):
+    assert main(["search", "rotate keys", "--root", str(EXAMPLES), "--format", "json"]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert rows[0]["path"] == "guides/authentication.md"
+    assert rows[0]["heading"] == "Authentication > Rotating keys"
+    assert {"path", "heading", "start_line", "end_line", "score", "snippet"} <= set(rows[0])
+    assert isinstance(rows[0]["start_line"], int) and rows[0]["end_line"] >= rows[0]["start_line"]
+    assert isinstance(rows[0]["score"], float) and rows[0]["snippet"]
+
+
+def test_cli_search_json_no_matches(capsys):
+    assert main(["search", "zzzz", "--root", str(EXAMPLES), "--format", "json"]) == 1
+    assert json.loads(capsys.readouterr().out) == []
+
+
+def test_cli_search_default_format_is_text(capsys):
+    assert main(["search", "rotate keys", "--root", str(EXAMPLES)]) == 0
+    assert capsys.readouterr().out.startswith("1. guides/authentication.md:")
+
+
 def test_cli_search_rst(capsys):
     assert main(["search", "junction", "--root", str(EXAMPLES)]) == 0
     result, excerpt = capsys.readouterr().out.splitlines()
