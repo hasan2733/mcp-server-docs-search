@@ -104,6 +104,50 @@ def _rst_headings(lines: list[str]) -> Iterator[tuple[int, int, str, int]]:
             yield i, level, title, 2
 
 
+def _strip_html_comments(lines: list[str]) -> list[str]:
+    """Remove ``<!-- ... -->`` spans, keeping one output line per input line.
+
+    Line numbers therefore still match the source file. Comments inside
+    fenced code blocks are left untouched so code stays searchable, and
+    fence markers inside a comment are comment content, not a fence.
+    An unclosed comment blanks the rest of the file.
+    """
+    visible: list[str] = []
+    in_fence = False
+    in_comment = False
+
+    for line in lines:
+        current = line
+        # A line that is entirely inside a multi-line comment.
+        while True:
+            if in_comment:
+                end = current.find("-->")
+                if end == -1:
+                    current = ""
+                    break
+                in_comment = False
+                current = current[end + 3 :]
+                # Anything after the closing marker is normal text again.
+                continue
+            if _FENCE.match(current):
+                in_fence = not in_fence
+                break
+            if in_fence:
+                break
+            start = current.find("<!--")
+            if start == -1:
+                break
+            end = current.find("-->", start + 4)
+            if end == -1:
+                in_comment = True
+                current = current[:start]
+                break
+            current = current[:start] + current[end + 3 :]
+        visible.append(current)
+
+    return visible
+
+
 def split_sections(path: str, text: str) -> list[Section]:
     """Split one document at Markdown or reStructuredText section headings."""
     lines = text.splitlines()
@@ -120,15 +164,20 @@ def split_sections(path: str, text: str) -> list[Section]:
 
     is_markdown = path.lower().endswith((".md", ".mdx", ".markdown"))
 
+    # Strip HTML comments for indexing only. ``visible`` has exactly one
+    # line per source line, so start/end line numbers cannot shift, and
+    # DocsIndex.read still slices the raw file text.
+    visible = _strip_html_comments(lines)
+
     headings = (
-        _rst_headings(lines)
+        _rst_headings(visible)
         if is_rst
-        else _markdown_headings(lines, allow_setext=is_markdown)
+        else _markdown_headings(visible, allow_setext=is_markdown)
     )
     cur_heading, cur_start = "", body_start
 
     def flush(end: int) -> None:
-        body = "\n".join(lines[body_start:end]).strip()
+        body = "\n".join(visible[body_start:end]).strip()
         if body or cur_heading:
             sections.append(Section(path, cur_heading, cur_start + 1, end, body))
 

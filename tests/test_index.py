@@ -268,3 +268,64 @@ def test_atx_heading_does_not_consume_following_horizontal_rule():
 
     assert [s.heading for s in secs] == ["Heading"]
     assert secs[0].text == "---\nContent"
+
+
+def test_search_strips_single_line_html_comment(tmp_path):
+    text = (
+        "# Guide\n"
+        "Intro text.\n"
+        "<!-- secret-phrase hidden note -->\n"
+        "Visible words here.\n"
+    )
+    (tmp_path / "guide.md").write_text(text)
+    idx = DocsIndex(tmp_path)
+
+    assert idx.search("secret-phrase") == []
+    assert idx.search("visible")[0][1].heading == "Guide"
+    sec = idx.search("intro")[0][1]
+    assert (sec.heading, sec.start_line, sec.end_line) == ("Guide", 1, 4)
+    assert "secret-phrase" not in sec.text
+
+
+def test_search_strips_multiline_html_comment_keeps_line_numbers(tmp_path):
+    text = (
+        "# Guide\n"
+        "<!--\n"
+        "multi-line-secret hidden note\n"
+        "-->\n"
+        "Visible text.\n"
+        "More text.\n"
+    )
+    (tmp_path / "guide.md").write_text(text)
+    idx = DocsIndex(tmp_path)
+
+    assert idx.search("multi-line-secret") == []
+    sec = idx.search("visible")[0][1]
+    assert (sec.heading, sec.start_line, sec.end_line) == ("Guide", 1, 6)
+    assert "multi-line-secret" not in sec.text
+
+
+def test_search_keeps_html_comment_inside_code_fence(tmp_path):
+    text = (
+        "# Guide\n"
+        "```\n"
+        "<!-- fence-secret -->\n"
+        "```\n"
+        "Visible text.\n"
+    )
+    (tmp_path / "guide.md").write_text(text)
+    idx = DocsIndex(tmp_path)
+
+    sec = idx.search("fence-secret")[0][1]
+    assert "fence-secret" in sec.text
+
+
+def test_split_sections_strips_inline_html_comment():
+    text = "# T\nIntro <!-- hidden-phrase --> tail.\nNext line.\n"
+
+    secs = split_sections("x.md", text)
+
+    assert len(secs) == 1
+    assert secs[0].heading == "T"
+    assert secs[0].text == "Intro  tail.\nNext line."
+    assert (secs[0].start_line, secs[0].end_line) == (1, 3)
