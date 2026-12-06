@@ -25,6 +25,7 @@ STOPWORDS = frozenset(
 _TOKEN = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*")
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _FENCE = re.compile(r"^\s*(```|~~~)")
+_SETEXT_ADORNMENT = re.compile(r"^[=-]+$")
 _RST_ADORNMENT = re.compile(rf"([{re.escape(punctuation)}])\1*")
 
 
@@ -55,17 +56,48 @@ class Section:
     length: int = 0
 
 
-def _markdown_headings(lines: list[str]) -> Iterator[tuple[int, int, str]]:
+def _markdown_headings(lines: list[str], allow_setext: bool) -> Iterator[tuple[int, int, str, int]]:
+    """Yield ``(line, level, title, heading_lines)`` for ATX and setext headings.
+
+    Setext headings are a title line followed by a line of ``=`` (level 1) or
+    ``-`` (level 2) at least as long as the title. A ``---`` line with no title
+    above it is a horizontal rule, not a heading, and underlines inside fenced
+    code blocks are ignored.
+    """
     in_fence = False
-    for i, line in enumerate(lines):
+    i = 0
+    while i < len(lines):
+        line = lines[i]
         if _FENCE.match(line):
             in_fence = not in_fence
-        m = None if in_fence else _HEADING.match(line)
+            i += 1
+            continue
+        if in_fence:
+            i += 1
+            continue
+        m = _HEADING.match(line)
         if m:
-            yield i, len(m.group(1)), m.group(2).strip()
+            yield i, len(m.group(1)), m.group(2).strip(), 1
+            i += 1
+            continue
+        if allow_setext and i + 1 < len(lines) and line and not line[0].isspace():
+            title = line.strip()
+            underline = lines[i + 1].strip()
+            if (
+                title
+                and not _SETEXT_ADORNMENT.fullmatch(title)
+                and underline
+                and len(set(underline)) == 1
+                and underline[0] in "=-"
+                and len(underline) >= len(title)
+            ):
+                yield i, 1 if underline[0] == "=" else 2, title, 2
+                i += 2
+                continue
+        i += 1
 
 
-def _rst_headings(lines: list[str]) -> Iterator[tuple[int, int, str]]:
+def _rst_headings(lines: list[str]) -> Iterator[tuple[int, int, str, int]]:
     levels: dict[str, int] = {}
     for i in range(len(lines) - 1):
         title = lines[i].rstrip()
@@ -75,14 +107,14 @@ def _rst_headings(lines: list[str]) -> Iterator[tuple[int, int, str]]:
         adornment = _RST_ADORNMENT.fullmatch(underline)
         if adornment and len(underline) >= len(title):
             level = levels.setdefault(adornment.group(1), len(levels) + 1)
-            yield i, level, title
+            yield i, level, title, 2
 
 
 def split_sections(path: str, text: str) -> list[Section]:
     """Split one document at Markdown or reStructuredText section headings."""
     lines = text.splitlines()
     is_rst = path.lower().endswith(".rst")
-    heading_lines = 2 if is_rst else 1
+    is_md = path.lower().endswith((".md", ".mdx", ".markdown"))
     sections: list[Section] = []
     stack: list[tuple[int, str]] = []
 
@@ -93,7 +125,7 @@ def split_sections(path: str, text: str) -> list[Section]:
                 body_start = i + 1
                 break
 
-    headings = _rst_headings(lines) if is_rst else _markdown_headings(lines)
+    headings = _rst_headings(lines) if is_rst else _markdown_headings(lines, is_md)
     cur_heading, cur_start = "", body_start
 
     def flush(end: int) -> None:
@@ -101,7 +133,7 @@ def split_sections(path: str, text: str) -> list[Section]:
         if body or cur_heading:
             sections.append(Section(path, cur_heading, cur_start + 1, end, body))
 
-    for i, level, title in headings:
+    for i, level, title, skip in headings:
         if i < body_start:
             continue
         flush(i)
@@ -109,7 +141,7 @@ def split_sections(path: str, text: str) -> list[Section]:
             stack.pop()
         stack.append((level, title))
         cur_heading = " > ".join(t for _, t in stack)
-        cur_start, body_start = i, i + heading_lines
+        cur_start, body_start = i, i + skip
     flush(len(lines))
     return sections
 

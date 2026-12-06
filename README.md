@@ -77,7 +77,7 @@ $ mcp-server-docs-search search "how do I rotate api keys" --root examples/docs 
 
 - Indexes `.md`, `.mdx`, `.markdown`, `.rst`, and `.txt` under `--root`, skipping hidden folders, `node_modules`, virtualenvs, build output, and files over 1 MB.
 - Skips leading YAML front matter delimited by `---` when indexing, preserving the original line numbers.
-- Splits `.rst` files at underlined section headings and other docs at Markdown headings (ignoring `#` lines inside code fences). Results include the heading breadcrumb.
+- Splits `.rst` files at underlined section headings and other docs at Markdown headings — `#` ATX headings and underlined setext headings (`=` for level 1, `-` for level 2) in `.md`, `.mdx`, and `.markdown` files — ignoring `#` lines and setext underlines inside code fences, and ignoring `---` horizontal rules. Results include the heading breadcrumb.
 - Ranks with BM25 (k1 = 1.5, b = 0.75). Heading words count double, and identifiers like `max_tokens` match both whole and in parts.
 - Re-indexes automatically when a doc is added, removed, or edited, so the agent never searches stale docs.
 - Read-only, local, no network calls. Paths that escape the root, including through symlinks, are refused.

@@ -23,6 +23,55 @@ def test_split_sections_breadcrumbs_and_code_fences():
     assert secs[2].start_line == 4 and secs[2].end_line == 8
 
 
+def test_split_markdown_setext_headings_breadcrumbs_and_line_numbers():
+    text = (
+        "# Guide\n"
+        "intro\n"
+        "Install\n"
+        "=======\n"
+        "steps\n"
+        "## Details\n"
+        "more\n"
+        "Options\n"
+        "--------\n"
+        "choices\n"
+    )
+    secs = split_sections("guide.md", text)
+    assert [(s.heading, s.start_line, s.end_line) for s in secs] == [
+        ("Guide", 1, 2),
+        ("Install", 3, 5),
+        ("Install > Details", 6, 7),
+        ("Install > Options", 8, 10),
+    ]
+    assert secs[1].text == "steps"
+    assert secs[3].text == "choices"
+
+
+def test_split_markdown_setext_ignores_horizontal_rule_and_fences():
+    text = (
+        "Intro\n"
+        "\n"
+        "---\n"
+        "\n"
+        "Long title\n"
+        "---\n"
+        "body\n"
+        "```\n"
+        "Code title\n"
+        "==========\n"
+        "```\n"
+    )
+    section, = split_sections("guide.md", text)
+    assert section.heading == ""
+    assert section.text == text.strip()
+
+
+@pytest.mark.parametrize("path", ["doc.md", "doc.mdx", "doc.markdown"])
+def test_setext_headings_work_in_markdown_extensions(path):
+    secs = split_sections(path, "Title\n=====\nbody")
+    assert [s.heading for s in secs] == ["Title"]
+
+
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
 def test_search_skips_front_matter_and_keeps_source_lines(tmp_path, encoding):
     text = "---\nslug: private-metadata\n# yaml comment\n---\nIntro text.\n# Install\nRun setup.\n"
@@ -83,9 +132,15 @@ def test_split_rst_ignores_non_headings():
     assert secs[-1].text == ""
 
 
-@pytest.mark.parametrize("path", ["doc.md", "doc.txt"])
-def test_rst_underlines_are_only_headings_in_rst_files(path):
-    secs = split_sections(path, "Title\n=====\n\n# Markdown\nContent")
+def test_setext_underline_is_a_heading_in_markdown():
+    secs = split_sections("doc.md", "Title\n=====\n\n# Markdown\nContent")
+    assert [s.heading for s in secs] == ["Title", "Markdown"]
+    assert (secs[0].start_line, secs[0].end_line, secs[0].text) == (1, 3, "")
+    assert secs[1].text == "Content"
+
+
+def test_setext_underline_is_not_a_heading_in_txt():
+    secs = split_sections("doc.txt", "Title\n=====\n\n# Markdown\nContent")
     assert [s.heading for s in secs] == ["", "Markdown"]
     assert secs[0].text == "Title\n====="
 
