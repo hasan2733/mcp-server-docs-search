@@ -24,6 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--root", default=".")
     q.add_argument("--exclude", action="append", default=None)
     q.add_argument("-k", "--top-k", type=int, default=5)
+    q.add_argument("--path-glob", default=None, help="Only search docs matching this glob, e.g. 'guides/*' (default: search everything)")
     q.add_argument("--format", choices=["text", "json"], default="text", help="Output format (default: text)")
     return p
 
@@ -36,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     if args.command == "search":
-        hits = index.search(args.query, args.top_k)
+        hits = index.search(args.query, args.top_k, args.path_glob)
         if args.format == "json":
             print(json.dumps(
                 [

@@ -64,6 +64,14 @@ For scripts and editor integrations, `--format json` returns the same results as
 mcp-server-docs-search search "how do I rotate api keys" --root ./docs --format json
 ```
 
+To limit results to part of the tree, `--path-glob` passes a glob (matched against paths relative to `--root`) through to the search — the same filter the `search_docs` MCP tool accepts as `path_glob`. Without it, everything is searched:
+
+```bash
+mcp-server-docs-search search "api keys" --root ./docs --path-glob "guides/*"
+```
+
+It works with both `--format text` and `--format json`. A glob that matches nothing prints `No matching sections.` (or `[]` with `--format json`) and exits with status 1.
+
 `read_doc` over stdio, fetching just one section:
 
 ```text

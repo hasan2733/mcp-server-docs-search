@@ -78,6 +78,29 @@ def test_cli_search_json_no_matches(capsys):
     assert json.loads(capsys.readouterr().out) == []
 
 
+def test_cli_search_path_glob(capsys):
+    # Without the glob, "api" also matches the top-level README.md.
+    assert main(["search", "api", "--root", str(EXAMPLES)]) == 0
+    assert "README.md" in capsys.readouterr().out
+    assert main(["search", "api", "--root", str(EXAMPLES), "--path-glob", "guides/*"]) == 0
+    out = capsys.readouterr().out
+    assert "guides/" in out and "README.md" not in out
+    assert all(line.split(". ", 1)[1].startswith("guides/") for line in out.splitlines() if line and line[0].isdigit())
+
+
+def test_cli_search_path_glob_json(capsys):
+    assert main(["search", "api", "--root", str(EXAMPLES), "--path-glob", "guides/*", "--format", "json"]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert rows and all(row["path"].startswith("guides/") for row in rows)
+
+
+def test_cli_search_path_glob_no_matches(capsys):
+    assert main(["search", "api", "--root", str(EXAMPLES), "--path-glob", "no-such-dir/*"]) == 1
+    assert capsys.readouterr().out.strip() == "No matching sections."
+    assert main(["search", "api", "--root", str(EXAMPLES), "--path-glob", "no-such-dir/*", "--format", "json"]) == 1
+    assert json.loads(capsys.readouterr().out) == []
+
+
 def test_cli_search_default_format_is_text(capsys):
     assert main(["search", "rotate keys", "--root", str(EXAMPLES)]) == 0
     assert capsys.readouterr().out.startswith("1. guides/authentication.md:")
