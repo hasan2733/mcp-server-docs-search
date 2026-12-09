@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcp-server-docs-search"
-version = "0.1.0"
+version = "0.4.0"
 description = "MCP server that lets Claude Code, Cursor and other AI agents search your local Markdown docs with BM25. Section-level results, zero dependencies."
 readme = "README.md"
 license = "MIT"
