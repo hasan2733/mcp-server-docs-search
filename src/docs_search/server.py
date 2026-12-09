@@ -21,6 +21,9 @@ TOOLS: list[dict[str, Any]] = [
                 "query": {"type": "string", "description": "Keywords or a natural-language question"},
                 "top_k": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Number of results (default 5)"},
                 "path_glob": {"type": "string", "description": "Only search docs matching this glob, e.g. 'guides/*'"},
+                "snippet_width": {"type": "integer", "minimum": 1, "description": "Maximum character width for each snippet (default 240)"},
+                "min_score": {"type": "number", "exclusiveMinimum": 0, "description": "Only return hits at or above this BM25 score (default: no cutoff)"},
+                "case_sensitive": {"type": "boolean", "description": "Match query terms with exact case (default false: case-insensitive)"},
             },
             "required": ["query"],
         },
@@ -42,6 +45,11 @@ TOOLS: list[dict[str, Any]] = [
         "description": "List every indexed doc with its section headings, to see what documentation exists.",
         "inputSchema": {"type": "object", "properties": {"path_glob": {"type": "string", "description": "Only list docs matching this glob, e.g. 'guides/*'"}}},
     },
+    {
+        "name": "index_stats",
+        "description": "Summarize the current index: document count, section count and Unicode characters in stored section text (not model tokens or raw file bytes). Uses the server's docs root and exclusions.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
 ]
 
 
@@ -51,28 +59,40 @@ def _text(value: str, is_error: bool = False) -> dict[str, Any]:
 
 def call_tool(index: DocsIndex, name: str, args: dict[str, Any]) -> dict[str, Any]:
     try:
+        if name == "index_stats":
+            return _text(json.dumps(index.stats(), indent=2))
         if name == "search_docs":
             query = str(args["query"])
-            hits = index.search(query, int(args.get("top_k", 5)), args.get("path_glob"))
+            raw_width = args.get("snippet_width", 240)
+            if isinstance(raw_width, bool):
+                raise ValueError("snippet_width must be a positive integer")
+            snippet_width = int(raw_width)
+            if snippet_width <= 0:
+                raise ValueError("snippet_width must be a positive integer")
+            case_sensitive = args.get("case_sensitive", False)
+            if not isinstance(case_sensitive, bool):
+                raise ValueError("case_sensitive must be a boolean")
+            if "min_score" in args and args["min_score"] is None:
+                raise ValueError("min_score must be a positive finite number")
+            hits, total = index.search_with_total(query, int(args.get("top_k", 5)), args.get("path_glob"), min_score=args.get("min_score"), case_sensitive=case_sensitive)
             if not hits:
-                return _text("No matching sections.")
-            parts = []
+                result = _text("No matching sections.")
+                result["structuredContent"] = {"total_hits": total}
+                return result
+            parts = [f"Showing {len(hits)} of {total} hits"]
             for rank, (score, sec) in enumerate(hits, 1):
                 title = sec.heading or "(top of file)"
-                parts.append(f"{rank}. {sec.path}:{sec.start_line}-{sec.end_line}  [{title}]  score={score:.2f}\n   {snippet(sec, query)}")
-            return _text("\n".join(parts))
+                parts.append(f"{rank}. {sec.path}:{sec.start_line}-{sec.end_line}  [{title}]  score={score:.2f}\n   {snippet(sec, query, width=snippet_width, case_sensitive=case_sensitive)}")
+            result = _text("\n".join(parts))
+            result["structuredContent"] = {"total_hits": total}
+            return result
         if name == "read_doc":
             return _text(index.read(str(args["path"]), args.get("heading")))
         if name == "list_docs":
-            import fnmatch
-            index.refresh()
-            glob = args.get("path_glob")
             lines = []
-            for rel in index.doc_paths:
-                if glob and not fnmatch.fnmatch(rel, glob):
-                    continue
-                lines.append(rel)
-                lines.extend(f"  - {s.heading}" for s in index.sections if s.path == rel and s.heading)
+            for path, headings in index.list_docs(args.get("path_glob")).items():
+                lines.append(path)
+                lines.extend(f"  - {heading}" for heading in headings)
             return _text("\n".join(lines) or "(no docs found)")
     except KeyError as exc:
         return _text(f"missing required argument: {exc.args[0]}", True)
