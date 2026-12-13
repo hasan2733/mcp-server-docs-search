@@ -811,19 +811,35 @@ class DocsIndex:
         return scored[: max(1, top_k)], len(scored)
 
     def read(self, rel: str, heading: str | None = None) -> str:
+        return self.read_info(rel, heading)["text"]
+
+    def read_info(self, rel: str, heading: str | None = None) -> dict[str, Any]:
         target = resolve_inside(self._base, rel)
         if self._single_file and target != self.root:
             raise DocsError(f"path is outside the selected docs file: {rel!r}")
         if not target.is_file():
             raise DocsError(f"no such doc: {rel!r}")
         text = target.read_text(encoding="utf-8", errors="replace")
+        rel_posix = Path(rel).as_posix()
         if not heading:
-            return text
+            return {
+                "path": rel_posix,
+                "heading": None,
+                "start_line": 1,
+                "end_line": len(text.splitlines()),
+                "text": text,
+            }
         want = heading.strip().lower()
-        for sec in split_sections(Path(rel).as_posix(), text):
+        for sec in split_sections(rel_posix, text):
             if sec.heading.lower() == want or sec.heading.lower().split(" > ")[-1] == want:
                 lines = text.splitlines()[sec.start_line - 1 : sec.end_line]
-                return "\n".join(lines)
+                return {
+                    "path": rel_posix,
+                    "heading": sec.heading or None,
+                    "start_line": sec.start_line,
+                    "end_line": sec.end_line,
+                    "text": "\n".join(lines),
+                }
         raise DocsError(f"heading {heading!r} not found in {rel}")
 
 
