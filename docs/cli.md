@@ -8,6 +8,11 @@ repeat `--exclude` to skip files, repeat `--ext` to index non-default extensions
 (e.g. `--ext .adoc`, same as `search`), or add `--format json` for an array of
 `{path, headings}` objects (an empty index returns `[]`).
 
+On a large tree, `--limit N` prints only the first N documents, in the same
+sorted order and with all of their headings. It applies after `--path-glob` and
+to the JSON array too; `N` must be a positive integer, and without the flag every
+matching document is printed.
+
 Use `mcp-server-docs-search stats --root ./docs` for a summary without listing paths:
 
 ```text

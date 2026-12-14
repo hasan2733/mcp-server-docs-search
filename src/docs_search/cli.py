@@ -23,6 +23,16 @@ def _positive_score(raw: str) -> float:
     return value
 
 
+def _positive_count(raw: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("limit must be a positive integer") from exc
+    if value <= 0:
+        raise argparse.ArgumentTypeError("limit must be a positive integer")
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="mcp-server-docs-search", description="MCP server that lets AI coding agents search your local Markdown docs (BM25, no dependencies).")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -60,6 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
     listing.add_argument("--exclude", action="append", default=None)
     listing.add_argument("--ext", action="append", default=None, help="File extension to index, e.g. .adoc (repeatable)")
     listing.add_argument("--path-glob", help="Only list documents matching this glob")
+    listing.add_argument("--limit", type=_positive_count, default=None, metavar="N", help="Print only the first N documents (default: all)")
     listing.add_argument("--format", choices=["text", "json"], default="text")
     listing.add_argument("--verbose", action="store_true", help="Report skipped files and directories on stderr")
     listing.add_argument("--max-file-bytes", type=int, default=MAX_FILE_BYTES, metavar="N", help=f"Maximum file size in bytes to index (default: {MAX_FILE_BYTES})")
@@ -101,6 +112,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "list":
         docs = index.list_docs(args.path_glob)
+        if args.limit is not None:
+            docs = dict(list(docs.items())[:args.limit])
         if args.format == "json":
             print(json.dumps([{"path": path, "headings": headings}
                               for path, headings in docs.items()], indent=2))
