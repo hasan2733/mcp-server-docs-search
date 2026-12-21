@@ -57,12 +57,16 @@ one at line 15; a search for `2.0rc1` finds pip 26.0 at line 49 instead. A sourc
 reference opens that exact hit. If the document changes, it asks you to search
 again instead of silently opening neighboring text.
 
-Run [the demo script](examples/pip-source-ref.sh) after installing. It fetches the
-[pinned pip changelog](https://github.com/pypa/pip/blob/5fe4ea4f24cd9756316a4b5ef05daa15d84f7d0c/NEWS.rst#L49)
+From an empty directory, run these commands in a POSIX shell with Git, curl, and Python 3.10+.
+The script fetches the [pinned pip changelog](https://github.com/pypa/pip/blob/5fe4ea4f24cd9756316a4b5ef05daa15d84f7d0c/NEWS.rst#L49)
 into a temporary directory.
 
 ```sh
-sh examples/pip-source-ref.sh
+python3 -m venv .venv
+. ./.venv/bin/activate
+git clone --depth 1 --branch v0.5.0 https://github.com/metraflaxtech-png/mcp-server-docs-search.git docs-search-demo
+python -m pip install ./docs-search-demo
+sh docs-search-demo/examples/pip-source-ref.sh
 ```
 
 Use `search --source-refs` and pass the returned path and reference to
