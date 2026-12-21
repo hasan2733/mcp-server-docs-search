@@ -23,6 +23,7 @@ TOOLS: list[dict[str, Any]] = [
                 "path_glob": {"type": "string", "description": "Only search docs matching this glob, e.g. 'guides/*'"},
                 "snippet_width": {"type": "integer", "minimum": 1, "description": "Maximum character width for each snippet (default 240)"},
                 "min_score": {"type": "number", "exclusiveMinimum": 0, "description": "Only return hits at or above this BM25 score (default: no cutoff)"},
+                "source_refs": {"type": "boolean", "description": "Include exact source references for read_doc (default false)"},
                 "case_sensitive": {"type": "boolean", "description": "Match query terms with exact case (default false: case-insensitive)"},
             },
             "required": ["query"],
@@ -30,12 +31,13 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "read_doc",
-        "description": "Read a whole doc, or just one section of it by heading (as returned by search_docs).",
+        "description": "Read a whole doc, select a heading, or open a source_ref from search_docs exactly.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "path": {"type": "string", "description": "Doc path relative to the docs root"},
                 "heading": {"type": "string", "description": "Optional heading or 'Parent > Child' breadcrumb"},
+                "source_ref": {"type": "string", "description": "Exact source reference from search_docs; use with path instead of heading"},
             },
             "required": ["path"],
         },
@@ -69,24 +71,36 @@ def call_tool(index: DocsIndex, name: str, args: dict[str, Any]) -> dict[str, An
             snippet_width = int(raw_width)
             if snippet_width <= 0:
                 raise ValueError("snippet_width must be a positive integer")
+            source_refs = args.get("source_refs", False)
+            if not isinstance(source_refs, bool):
+                raise ValueError("source_refs must be a boolean")
             case_sensitive = args.get("case_sensitive", False)
             if not isinstance(case_sensitive, bool):
                 raise ValueError("case_sensitive must be a boolean")
             if "min_score" in args and args["min_score"] is None:
                 raise ValueError("min_score must be a positive finite number")
             hits, total = index.search_with_total(query, int(args.get("top_k", 5)), args.get("path_glob"), min_score=args.get("min_score"), case_sensitive=case_sensitive)
-            if not hits:
-                result = _text("No matching sections.")
-                result["structuredContent"] = {"total_hits": total}
-                return result
-            parts = [f"Showing {len(hits)} of {total} hits"]
+            parts = [f"Showing {len(hits)} of {total} hits"] if hits else ["No matching sections."]
+            structure = {"total_hits": total}
+            if source_refs:
+                structure["hits"] = []
             for rank, (score, sec) in enumerate(hits, 1):
                 title = sec.heading or "(top of file)"
                 parts.append(f"{rank}. {sec.path}:{sec.start_line}-{sec.end_line}  [{title}]  score={score:.2f}\n   {snippet(sec, query, width=snippet_width, case_sensitive=case_sensitive)}")
+                if source_refs:
+                    parts.append(f"   source_ref: {sec.source_ref}")
+                    structure["hits"].append({
+                        "path": sec.path, "heading": sec.heading or None, "start_line": sec.start_line,
+                        "end_line": sec.end_line, "source_ref": sec.source_ref,
+                    })
             result = _text("\n".join(parts))
-            result["structuredContent"] = {"total_hits": total}
+            result["structuredContent"] = structure
             return result
         if name == "read_doc":
+            if "source_ref" in args:
+                if args.get("heading") is not None:
+                    raise ValueError("use heading or source_ref, not both")
+                return _text(index.read_source(str(args["path"]), args["source_ref"])["text"])
             return _text(index.read(str(args["path"]), args.get("heading")))
         if name == "list_docs":
             lines = []

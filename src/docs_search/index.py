@@ -13,6 +13,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from hashlib import sha256
 from pathlib import Path
 from string import punctuation
 
@@ -31,6 +32,14 @@ _BLOCK_QUOTE = re.compile(r" {0,3}> ?")
 _THEMATIC_BREAK = re.compile(r" {0,3}(?P<marker>[-*_])(?: *(?P=marker)){2,} *$")
 _SETEXT = re.compile(r"^ {0,3}(=+|-+)\s*$")
 _RST_ADORNMENT = re.compile(rf"([{re.escape(punctuation)}])\1*")
+
+
+_SOURCE_REF = re.compile(r"v1:([1-9][0-9]{0,9}):([0-9a-f]{64})")
+_STALE_REF = "source reference is stale or unknown; search again"
+
+
+def _source_revision(path: str, data: bytes) -> str:
+    return sha256(path.encode("utf-8", errors="surrogatepass") + b"\0" + data).hexdigest()
 
 
 class DocsError(Exception):
@@ -290,6 +299,11 @@ class Section:
     tf_case: Counter = field(default_factory=Counter, repr=False)
     length: int = 0
     _search_text: str = field(default="", repr=False)
+    _revision: str = field(default="", repr=False, compare=False)
+
+    @property
+    def source_ref(self) -> str:
+        return f"v1:{self.start_line}:{self._revision}"
 
 
 def _markdown_headings(
@@ -677,10 +691,13 @@ class DocsIndex:
         return tuple(sig)
 
     def _parse_file(self, rel: str) -> list[Section]:
-        text = (self._base / rel).read_text(encoding="utf-8", errors="replace")
+        data = (self._base / rel).read_bytes()
+        text = data.decode("utf-8", errors="replace")
+        revision = _source_revision(rel, data)
         parsed: list[Section] = []
         for sec in split_sections(rel, text):
             toks = tokenize(sec._search_text) + tokenize(sec.heading) * self.HEADING_WEIGHT + tokenize(Path(rel).stem)
+            sec._revision = revision
             sec.tf = Counter(toks)
             toks_case = (tokenize(sec._search_text, True)
                          + tokenize(sec.heading, True) * self.HEADING_WEIGHT
@@ -809,6 +826,35 @@ class DocsIndex:
                 scored.append((score, sec))
         scored.sort(key=lambda x: (-x[0], x[1].path, x[1].start_line))
         return scored[: max(1, top_k)], len(scored)
+
+    def read_source(self, rel: str, source_ref: str) -> dict[str, Any]:
+        """Open a search hit against the original indexed document revision."""
+        match = _SOURCE_REF.fullmatch(source_ref) if isinstance(source_ref, str) else None
+        if match is None:
+            raise DocsError(_STALE_REF)
+        self.refresh()
+        start = int(match[1])
+        section = next((sec for sec in self._file_sections.get(rel, ())
+                        if sec.start_line == start and sec.source_ref == source_ref), None)
+        if section is None:
+            raise DocsError(_STALE_REF)
+        try:
+            target = resolve_inside(self._base, rel)
+            if not target.is_file() or target != self._base / rel:
+                raise DocsError(_STALE_REF)
+            with target.open("rb") as handle:
+                data = handle.read(self.max_file_bytes + 1)
+        except OSError as exc:
+            raise DocsError(_STALE_REF) from exc
+        if len(data) > self.max_file_bytes or _source_revision(rel, data) != match[2]:
+            # The signature cache can miss an edit if the old mtime is restored.
+            # Refresh it now so the instruction to search again is actionable.
+            self.refresh(force=True)
+            raise DocsError(_STALE_REF)
+        lines = data.decode("utf-8", errors="replace").splitlines()
+        return {"path": rel, "heading": section.heading or None, "start_line": start,
+                "end_line": section.end_line,
+                "text": "\n".join(lines[start - 1:section.end_line])}
 
     def read(self, rel: str, heading: str | None = None) -> str:
         return self.read_info(rel, heading)["text"]

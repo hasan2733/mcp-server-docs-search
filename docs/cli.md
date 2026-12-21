@@ -70,6 +70,13 @@ no-match response (exit 1, or `{"total_hits": 0, "hits": []}` with `--format jso
 mcp-server-docs-search search "api keys" --root ./docs --min-score 2.5
 ```
 
+Add `--source-refs` to include the exact reference for each hit. Copy a hit's
+path and `source_ref` from JSON (or text) to `read PATH --source-ref REF`, using
+the same root and indexing options. The reference selects the exact occurrence
+even if two sections share a heading. If a reference is stale, run search again.
+Do not combine `--heading` and `--source-ref`. MCP accepts `source_refs: true`
+and returns these selectors in text and in `structuredContent.hits`.
+
 Read a whole doc, or just one section, from the terminal (same as the `read_doc` tool):
 
 ```bash
