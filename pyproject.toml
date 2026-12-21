@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcp-server-docs-search"
-version = "0.4.0"
-description = "MCP server that lets Claude Code, Cursor and other AI agents search your local Markdown docs with BM25. Section-level results, zero dependencies."
+version = "0.5.0"
+description = "MCP server for searching local project docs with BM25. Section-level results, zero dependencies."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Sangram More" }]
 requires-python = ">=3.10"
 dependencies = []
-keywords = ["mcp", "mcp-server", "model-context-protocol", "documentation", "search", "bm25", "rag", "claude-code", "cursor", "ai-agents"]
+keywords = ["mcp", "mcp-server", "model-context-protocol", "documentation", "search", "bm25", "rag", "ai-agents"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Environment :: Console",
